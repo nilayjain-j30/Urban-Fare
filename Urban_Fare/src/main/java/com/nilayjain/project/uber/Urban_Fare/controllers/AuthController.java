@@ -1,0 +1,75 @@
+package com.nilayjain.project.uber.Urban_Fare.controllers;
+
+import com.nilayjain.project.uber.Urban_Fare.dto.*;
+import com.nilayjain.project.uber.Urban_Fare.services.AuthService;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.annotation.Secured;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Arrays;
+
+@RestController
+@RequestMapping("/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthService authService;
+
+    @PostMapping("/signup")
+    ResponseEntity<UserDto> signup(@RequestBody SignupDto signupDto){
+        return new ResponseEntity<>(authService.signup(signupDto), HttpStatus.CREATED);
+    }
+
+    @PostMapping("/signup/driver")
+    ResponseEntity<DriverDto> signupDriver(@RequestBody DriverSignupDto driverSignupDto){
+        return new ResponseEntity<>(authService.signupDriver(driverSignupDto), HttpStatus.CREATED);
+    }
+
+    @Secured("ROLE_ADMIN")
+    @PostMapping("/onBoardNewDriver/{userId}")
+    ResponseEntity<DriverDto> onBoardNewDriver(@PathVariable Long userId,@RequestBody OnboardDriverDto onboardDriverDto){
+        return new ResponseEntity<>(authService.onboardNewDriver(userId,
+                onboardDriverDto),HttpStatus.CREATED);
+    }
+
+    @PostMapping("/login")
+    ResponseEntity<LoginResponseDto> login(@RequestBody LoginRequestDto loginRequestDto ,
+                                           HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse){
+        String tokens[]= authService.login(loginRequestDto.getEmail(),loginRequestDto.getPassword());
+
+//        Cookie cookie = new Cookie("token", tokens[1]);
+//        cookie.setHttpOnly(true);
+
+        Cookie cookie = new Cookie("refreshToken", tokens[1]);
+        cookie.setHttpOnly(true);
+        cookie.setPath("/"); // important
+        httpServletResponse.addCookie(cookie);
+
+        return ResponseEntity.ok(new LoginResponseDto(tokens[0]));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<LoginResponseDto> refresh(HttpServletRequest request) {
+
+        Cookie[] cookies = request.getCookies();
+
+        if (cookies == null) {
+            throw new AuthenticationServiceException("No cookies found");
+        }
+        String refreshToken = Arrays.stream(cookies)
+                .filter(cookie -> "refreshToken".equals(cookie.getName()))
+                .findFirst()
+                .map(Cookie::getValue)
+                .orElseThrow(() -> new AuthenticationServiceException("Refresh token not found"));
+        String accessToken = authService.refreshToken(refreshToken);
+        return ResponseEntity.ok(new LoginResponseDto(accessToken));
+    }
+
+
+}
